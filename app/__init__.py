@@ -1,41 +1,88 @@
-"""Application factory for the SmartKhata Flask web application."""
+"""Application factory and extension registry for SmartKhata."""
 
 import os
 from collections.abc import Mapping
 from typing import Any
 
+import click
 from dotenv import load_dotenv
-from flask import Flask
+from flask import Flask, Response
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from flask_login import LoginManager
+from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect
+
+db = SQLAlchemy()
+login_manager = LoginManager()
+csrf = CSRFProtect()
+limiter = Limiter(key_func=get_remote_address, default_limits=["300 per hour"])
+
+
+def database_url() -> str:
+    """Return the SQLAlchemy database URI normalized for psycopg v3."""
+    url = (os.environ.get("DATABASE_URL") or "sqlite:///dev.db").strip()
+    if url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+psycopg://", 1)
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
 
 
 def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
-    """Create and configure a Flask application instance.
-
-    Args:
-        test_config: Optional mapping of configuration values used to override
-            environment defaults during automated testing.
-
-    Returns:
-        A configured ``Flask`` application instance.
-    """
-    # Load local environment variables from .env without overriding existing OS vars.
+    """Create and configure the SmartKhata Flask application."""
+    # Load local .env values without overriding existing OS environment variables.
     load_dotenv()
 
     app = Flask(__name__)
 
-    # Fall back to a dev placeholder only when SECRET_KEY is unset (e.g. in CI),
-    # so session signing still initializes cleanly without hardcoding real secrets.
+    app_env = os.environ.get("APP_ENV", "development").strip().lower()
+    production = app_env == "production"
+    secret_key = os.environ.get("SECRET_KEY")
+
+    # Fail fast in production so sessions cannot fall back to a placeholder key.
+    if production and not secret_key:
+        raise RuntimeError("SECRET_KEY must be set when APP_ENV is 'production'.")
+
     app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SECRET_KEY") or "dev-insecure-key",
+        SECRET_KEY=secret_key or "dev-insecure-key",
+        SQLALCHEMY_DATABASE_URI=database_url(),
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True, "pool_recycle": 280},
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=production,
+        MAX_CONTENT_LENGTH=64 * 1024,
     )
 
-    # Apply test overrides after defaults so pytest can isolate test runs from .env.
+    # Apply test overrides before initializing extensions so tests control DB and CSRF.
     if test_config is not None:
         app.config.from_mapping(test_config)
 
-    @app.get("/")
-    def index() -> str:
-        """Serve the Week 1 health-check landing response."""
-        return "SmartKhata is running!"
+    db.init_app(app)
+    csrf.init_app(app)
+    limiter.init_app(app)
+    login_manager.init_app(app)
+    login_manager.login_view = "auth.login"
+
+    from app import main
+
+    app.register_blueprint(main.bp)
+
+    @app.cli.command("init-db")
+    def init_db_command() -> None:
+        """Create all configured database tables."""
+        # Import models inside the command so SQLAlchemy metadata is populated.
+        from app import models  # noqa: F401
+
+        db.create_all()
+        click.echo("Initialized database tables.")
+
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        """Attach baseline HTTP security headers to every response."""
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        return response
 
     return app
