@@ -1,0 +1,60 @@
+"""Multi-tenant shop isolation tests for customer routes."""
+
+from flask import Flask
+from flask.testing import FlaskClient
+
+from app import db
+from app.models import Customer
+from tests.conftest import make_shop
+
+
+def _login_shop(client: FlaskClient, phone: str) -> None:
+    """Authenticate the test client as the seeded test shop."""
+    resp = client.post("/login", data={"phone": phone, "password": "test-password"})
+    assert resp.status_code == 302
+
+
+def test_shop_b_gets_404_on_shop_a_customer_routes(app: Flask, client: FlaskClient) -> None:
+    """Verify Shop B receives 404 on Shop A customer detail, edit, and delete routes."""
+    shop_a = make_shop(phone="919876500001", name="Shop A")
+    make_shop(phone="919876500002", name="Shop B")
+
+    cust_a = Customer(shop_id=shop_a.id, name="Ramesh", phone="919876511111")
+    db.session.add(cust_a)
+    db.session.commit()
+
+    _login_shop(client, "919876500002")
+
+    assert client.get(f"/customers/{cust_a.id}").status_code == 404
+    assert client.get(f"/customers/{cust_a.id}/edit").status_code == 404
+    assert (
+        client.post(
+            f"/customers/{cust_a.id}/edit",
+            data={"name": "Tampered Name", "phone": ""},
+        ).status_code
+        == 404
+    )
+    assert client.post(f"/customers/{cust_a.id}/delete").status_code == 404
+
+    db.session.refresh(cust_a)
+    assert cust_a.name == "Ramesh"
+    assert cust_a.is_active is True
+
+
+def test_shop_b_search_never_returns_shop_a_customers(app: Flask, client: FlaskClient) -> None:
+    """Verify /customers?q= search filters strictly by current shop_id."""
+    shop_a = make_shop(phone="919876500003", name="Shop A")
+    shop_b = make_shop(phone="919876500004", name="Shop B")
+
+    db.session.add(Customer(shop_id=shop_a.id, name="Priya Traders"))
+    db.session.add(Customer(shop_id=shop_b.id, name="Karthik Store"))
+    db.session.commit()
+
+    _login_shop(client, "919876500004")
+
+    response = client.get("/customers?q=Priya")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Priya Traders" not in html
+    assert "Karthik Store" not in html
