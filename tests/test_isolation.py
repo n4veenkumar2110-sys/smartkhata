@@ -4,7 +4,8 @@ from flask import Flask
 from flask.testing import FlaskClient
 
 from app import db
-from app.models import Customer
+from app.models import Customer, Entry
+from app.utils import today_ist
 from tests.conftest import make_shop
 
 
@@ -58,3 +59,28 @@ def test_shop_b_search_never_returns_shop_a_customers(app: Flask, client: FlaskC
     assert response.status_code == 200
     assert "Priya Traders" not in html
     assert "Karthik Store" not in html
+
+
+def test_shop_b_gets_404_when_adding_entry_to_shop_a_customer(
+    app: Flask, client: FlaskClient
+) -> None:
+    """Verify Shop B receives 404 when posting a ledger entry to Shop A's customer."""
+    shop_a = make_shop(phone="919876500005", name="Shop A")
+    make_shop(phone="919876500006", name="Shop B")
+
+    cust_a = Customer(shop_id=shop_a.id, name="Sundar")
+    db.session.add(cust_a)
+    db.session.commit()
+
+    _login_shop(client, "919876500006")
+
+    resp = client.post(
+        f"/customers/{cust_a.id}/entries",
+        data={
+            "entry_type": "credit",
+            "amount": "250",
+            "entry_date": today_ist().isoformat(),
+        },
+    )
+    assert resp.status_code == 404
+    assert db.session.query(Entry).filter_by(customer_id=cust_a.id).count() == 0

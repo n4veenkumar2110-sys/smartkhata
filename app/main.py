@@ -1,11 +1,15 @@
-"""Core dashboard, customer management, and health routes for SmartKhata."""
+"""Core dashboard, customer management, ledger entries, and health routes for SmartKhata."""
+
+from decimal import Decimal
+from typing import Any
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import db
-from app.models import Customer
-from app.utils import normalize_phone
+from app.models import Customer, Entry
+from app.services.ledger import allocate_fifo, is_customer_overdue
+from app.utils import normalize_phone, parse_amount, parse_date, today_ist
 
 bp = Blueprint("main", __name__)
 
@@ -95,9 +99,82 @@ def customers() -> str | Response:
 @bp.get("/customers/<int:customer_id>")
 @login_required
 def customer_detail(customer_id: int) -> str:
-    """Render details for a single active customer owned by current_user."""
+    """Render customer details, FIFO overdue status, and newest-first ledger entries."""
     customer = own_customer_or_404(customer_id)
-    return render_template("customer_detail.html", customer=customer)
+    entries = (
+        Entry.query.filter_by(shop_id=current_user.id, customer_id=customer.id)
+        .order_by(Entry.entry_date.asc(), Entry.id.asc())
+        .all()
+    )
+
+    running = Decimal("0.00")
+    rows: list[dict[str, Any]] = []
+    ledger_items: list[dict[str, Any]] = []
+    for entry in entries:
+        amount = Decimal(entry.amount).quantize(Decimal("0.01"))
+        running += amount if entry.entry_type == "credit" else -amount
+        rows.append({"entry": entry, "running_balance": running})
+        ledger_items.append(
+            {
+                "id": entry.id,
+                "type": entry.entry_type,
+                "amount": amount,
+                "date": entry.entry_date,
+            }
+        )
+
+    rows.reverse()
+    balance = running
+    results, advance = allocate_fifo(ledger_items)
+    overdue = is_customer_overdue(results, today_ist(), current_user.late_days)
+
+    return render_template(
+        "customer_detail.html",
+        customer=customer,
+        rows=rows,
+        balance=balance,
+        advance=advance,
+        overdue=overdue,
+        today=today_ist().isoformat(),
+    )
+
+
+@bp.post("/customers/<int:customer_id>/entries")
+@login_required
+def add_entry(customer_id: int) -> Response:
+    """Validate and record a credit or payment ledger entry for an owned customer."""
+    customer = own_customer_or_404(customer_id)
+    detail_url = url_for("main.customer_detail", customer_id=customer.id)
+
+    entry_type = (request.form.get("entry_type") or "").strip()
+    if entry_type not in ("credit", "payment"):
+        flash("Entry type must be credit or payment.")
+        return redirect(detail_url)
+
+    try:
+        amount = parse_amount(request.form.get("amount"))
+        when = parse_date(request.form.get("entry_date") or today_ist().isoformat())
+    except ValueError as exc:
+        flash(str(exc))
+        return redirect(detail_url)
+
+    raw_mode = (request.form.get("mode") or "").strip()
+    mode = raw_mode if raw_mode in ("cash", "upi", "other") else None
+    note = (request.form.get("note") or "").strip()[:200] or None
+
+    entry = Entry(
+        shop_id=current_user.id,
+        customer_id=customer.id,
+        entry_type=entry_type,
+        amount=amount,
+        entry_date=when,
+        mode=mode,
+        note=note,
+    )
+    db.session.add(entry)
+    db.session.commit()
+    flash("Entry saved.")
+    return redirect(detail_url)
 
 
 @bp.route("/customers/<int:customer_id>/edit", methods=["GET", "POST"])
