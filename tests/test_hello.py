@@ -1,15 +1,13 @@
-"""Smoke tests for the Week 1 SmartKhata Flask application."""
+"""Smoke tests for the Week 3 protected root route."""
 
-from app import create_app
+from urllib.parse import urlparse
+
+from flask.testing import FlaskClient
 
 
-def test_hello_root_returns_200_and_greeting() -> None:
-    """Verify GET / returns HTTP 200 and includes the SmartKhata banner."""
-    # Enable TESTING so Flask propagates exceptions instead of masking them.
-    app = create_app({"TESTING": True})
-    client = app.test_client()
-
+def test_root_requires_login_redirect(client: FlaskClient) -> None:
+    """Verify unauthenticated GET / redirects to /login with HTTP 302."""
     response = client.get("/")
 
-    assert response.status_code == 200
-    assert "SmartKhata" in response.get_data(as_text=True)
+    assert response.status_code == 302
+    assert urlparse(response.headers["Location"]).path == "/login"

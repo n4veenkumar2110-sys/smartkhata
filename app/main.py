@@ -1,16 +1,18 @@
-"""Core Week 2 routes for SmartKhata."""
+"""Core dashboard and health routes for SmartKhata."""
 
-from flask import Blueprint
+from flask import Blueprint, render_template
+from flask_login import login_required
 
 from app import db
 
 bp = Blueprint("main", __name__)
 
 
-@bp.get("/")
-def index() -> str:
-    """Serve the temporary root landing response until Week 6 dashboard."""
-    return "SmartKhata is running!"
+@bp.route("/")
+@login_required
+def dashboard() -> str:
+    """Render the Week 3 authenticated shop dashboard placeholder."""
+    return render_template("dashboard.html")
 
 
 @bp.get("/health")

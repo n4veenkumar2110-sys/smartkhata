@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - SmartKhata{% endblock %}
+
+{% block content %}
+  <div class="card shadow-sm">
+    <div class="card-body p-4">
+      <h1 class="h4 mb-2">Welcome, {{ current_user.name }}</h1>
+      <p class="text-muted mb-0">
+        SmartKhata shop session is active for {{ current_user.owner_name }}.
+      </p>
+    </div>
+  </div>
+{% endblock %}

@@ -64,9 +64,10 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
 
-    from app import main
+    from app import auth, main
 
     app.register_blueprint(main.bp)
+    app.register_blueprint(auth.bp)
 
     @app.cli.command("init-db")
     def init_db_command() -> None:
