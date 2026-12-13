@@ -6,12 +6,14 @@ from typing import Any
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, render_template
+from flask import Flask, Response, render_template, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import LoginManager
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
+
+from app.services.i18n import translate
 
 db = SQLAlchemy()
 login_manager = LoginManager()
@@ -68,6 +70,15 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
 
     app.register_blueprint(main.bp)
     app.register_blueprint(auth.bp)
+
+    @app.context_processor
+    def inject_i18n() -> dict[str, Any]:
+        """Inject translation helper t() and active ui_lang into all templates."""
+        lang = session.get("ui_lang", "en")
+        return {
+            "t": lambda key: translate(key, lang),
+            "ui_lang": lang,
+        }
 
     @app.cli.command("init-db")
     def init_db_command() -> None:

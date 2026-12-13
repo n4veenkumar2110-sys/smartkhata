@@ -12,7 +12,7 @@
         href="{{ url_for('main.customer_statement', customer_id=customer.id) }}"
         class="btn btn-outline-secondary btn-sm"
       >
-        Printable Statement
+        {{ t('printable_statement') }}
       </a>
       <a
         href="{{ url_for('main.edit_customer', customer_id=customer.id) }}"
@@ -62,7 +62,7 @@
     <div class="col-lg-4">
       <div class="card shadow-sm">
         <div class="card-body">
-          <h2 class="h5 mb-3">Add Entry</h2>
+          <h2 class="h5 mb-3">{{ t('add_entry') }}</h2>
           <form
             method="post"
             action="{{ url_for('main.add_entry', customer_id=customer.id) }}"
@@ -116,14 +116,14 @@
                 maxlength="200"
               >
             </div>
-            <button type="submit" class="btn btn-primary w-100">Save entry</button>
+            <button type="submit" class="btn btn-primary w-100">{{ t('save_entry') }}</button>
           </form>
         </div>
       </div>
 
       <div class="card shadow-sm mt-4">
         <div class="card-body">
-          <h2 class="h5 mb-3">WhatsApp Reminder</h2>
+          <h2 class="h5 mb-3">{{ t('whatsapp_reminder') }}</h2>
           {% set can_remind = customer.consent_messaging and customer.phone and balance > 0 %}
           <form
             method="post"
@@ -159,7 +159,7 @@
               class="btn btn-success w-100"
               {% if not can_remind %}disabled{% endif %}
             >
-              Send reminder
+              {{ t('send_reminder') }}
             </button>
           </form>
           {% if not can_remind %}
@@ -185,7 +185,7 @@
       <div class="card shadow-sm mt-4">
         <div class="card-body">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="h5 mb-0">Late-Payment Risk</h2>
+            <h2 class="h5 mb-0">{{ t('late_payment_risk') }}</h2>
             {% if risk.level == "low" %}
               <span class="badge text-bg-success">low</span>
             {% elif risk.level == "medium" %}
@@ -216,7 +216,7 @@
     <div class="col-lg-8">
       <div class="card shadow-sm">
         <div class="card-body">
-          <h2 class="h5 mb-3">Ledger Entries</h2>
+          <h2 class="h5 mb-3">{{ t('ledger_entries') }}</h2>
           {% if rows %}
             <div class="table-responsive">
               <table class="table table-hover align-middle mb-0">
@@ -276,7 +276,9 @@
               </nav>
             {% endif %}
           {% else %}
-            <p class="text-muted mb-0">No ledger entries recorded yet.</p>
+            <div class="alert alert-light border text-muted mb-0">
+              {{ t('no_entries_yet') }}
+            </div>
           {% endif %}
         </div>
       </div>

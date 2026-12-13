@@ -5,7 +5,7 @@ from flask_login import login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db, limiter, login_manager
-from app.models import Shop
+from app.models import Shop, log_audit
 from app.utils import normalize_phone
 
 bp = Blueprint("auth", __name__)
@@ -57,6 +57,7 @@ def register() -> str | Response:
         )
         db.session.add(shop)
         db.session.commit()
+        log_audit(shop.id, "register", target=f"shop:{shop.id}", ip_address=request.remote_addr)
         login_user(shop)
         return redirect(url_for("main.dashboard"))
 
@@ -82,6 +83,7 @@ def login() -> str | Response:
             return render_template("login.html")
 
         login_user(shop)
+        log_audit(shop.id, "login_success", target=f"shop:{shop.id}", ip_address=request.remote_addr)
         return redirect(url_for("main.dashboard"))
 
     return render_template("login.html")

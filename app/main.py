@@ -7,12 +7,22 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from flask_login import current_user, login_required
 from sqlalchemy import case, func
 
 from app import db, limiter
-from app.models import Customer, Entry, Reminder, RiskScore
+from app.models import Customer, Entry, Reminder, RiskScore, log_audit
 from app.services import reminders
 from app.services.ledger import allocate_fifo, is_customer_overdue
 from app.services.risk import score_customer
@@ -245,11 +255,27 @@ def export_entries() -> Response:
             ]
         )
 
+    log_audit(
+        current_user.id,
+        "export_csv",
+        target=f"shop:{current_user.id}",
+        ip_address=request.remote_addr,
+    )
+
     return Response(
         buf.getvalue(),
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename=smartkhata_entries.csv"},
     )
+
+
+@bp.post("/ui-language")
+@login_required
+def set_ui_language() -> Response:
+    """Store the authenticated shop's UI language preference ('en' or 'ta') in session."""
+    lang = (request.form.get("lang") or "en").strip().lower()
+    session["ui_lang"] = lang if lang in ("en", "ta") else "en"
+    return redirect(url_for("main.dashboard"))
 
 
 @bp.route("/customers", methods=["GET", "POST"])
@@ -477,6 +503,12 @@ def delete_customer(customer_id: int) -> Response:
     customer = own_customer_or_404(customer_id)
     customer.is_active = False
     db.session.commit()
+    log_audit(
+        current_user.id,
+        "customer_delete",
+        target=f"customer:{customer.id}",
+        ip_address=request.remote_addr,
+    )
     flash("Customer removed.")
     return redirect(url_for("main.customers"))
 

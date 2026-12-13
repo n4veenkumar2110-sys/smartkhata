@@ -126,3 +126,38 @@ class RiskScore(db.Model):
     reasons = db.Column(db.Text)
     model_name = db.Column(db.String(40))
     scored_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class AuditLog(db.Model):
+    """Non-PII security and lifecycle audit log scoped by shop."""
+
+    __tablename__ = "audit_log"
+
+    id = db.Column(db.Integer, primary_key=True)
+    shop_id = db.Column(
+        db.Integer,
+        db.ForeignKey("shops.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    action = db.Column(db.String(40), nullable=False)
+    target = db.Column(db.String(80))
+    ip_address = db.Column(db.String(45))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+def log_audit(
+    shop_id: int,
+    action: str,
+    target: str | None = None,
+    ip_address: str | None = None,
+) -> None:
+    """Persist an audit log row containing only IDs and action names (zero PII)."""
+    record = AuditLog(
+        shop_id=shop_id,
+        action=action[:40],
+        target=target[:80] if target else None,
+        ip_address=ip_address[:45] if ip_address else None,
+    )
+    db.session.add(record)
+    db.session.commit()

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Dashboard - SmartKhata{% endblock %}
+{% block title %}{{ t('dashboard') }} - SmartKhata{% endblock %}
 
 {% block content %}
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
@@ -9,7 +9,7 @@
       <p class="text-muted small mb-0">Owner: {{ current_user.owner_name }}</p>
     </div>
     <a href="{{ url_for('main.export_entries') }}" class="btn btn-outline-primary btn-sm">
-      Export CSV
+      {{ t('export_csv') }}
     </a>
   </div>
 
@@ -17,7 +17,7 @@
     <div class="col-md-4">
       <div class="card shadow-sm h-100">
         <div class="card-body">
-          <div class="text-muted small">Total Outstanding</div>
+          <div class="text-muted small">{{ t('total_outstanding') }}</div>
           <div class="fs-4 fw-bold">Rs. {{ total }}</div>
         </div>
       </div>
@@ -25,7 +25,7 @@
     <div class="col-md-4">
       <div class="card shadow-sm h-100">
         <div class="card-body">
-          <div class="text-muted small">Customers with Dues</div>
+          <div class="text-muted small">{{ t('customers_with_dues') }}</div>
           <div class="fs-4 fw-bold">{{ customers_with_dues }}</div>
         </div>
       </div>
@@ -33,7 +33,7 @@
     <div class="col-md-4">
       <div class="card shadow-sm h-100">
         <div class="card-body">
-          <div class="text-muted small">Overdue Customers</div>
+          <div class="text-muted small">{{ t('overdue_customers') }}</div>
           <div class="fs-4 fw-bold text-danger">{{ overdue_count }}</div>
         </div>
       </div>
@@ -44,7 +44,7 @@
     <div class="col-lg-5">
       <div class="card shadow-sm h-100">
         <div class="card-body">
-          <h2 class="h5 mb-3">Top 5 Debtors</h2>
+          <h2 class="h5 mb-3">{{ t('top_debtors') }}</h2>
           {% if top %}
             <div class="table-responsive">
               <table class="table table-sm table-hover align-middle mb-0">
@@ -71,7 +71,9 @@
               </table>
             </div>
           {% else %}
-            <p class="text-muted mb-0">No outstanding customer dues yet.</p>
+            <div class="alert alert-light border text-muted mb-0">
+              {{ t('no_top_debtors') }}
+            </div>
           {% endif %}
         </div>
       </div>
@@ -80,47 +82,55 @@
     <div class="col-lg-7">
       <div class="card shadow-sm h-100">
         <div class="card-body">
-          <h2 class="h5 mb-3">Monthly Credit vs Recovered</h2>
-          <canvas id="monthly" height="120"></canvas>
+          <h2 class="h5 mb-3">{{ t('monthly_chart') }}</h2>
+          {% if summary %}
+            <canvas id="monthly" height="120"></canvas>
+          {% else %}
+            <div class="alert alert-light border text-muted mb-0">
+              {{ t('no_chart_data') }}
+            </div>
+          {% endif %}
         </div>
       </div>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script>
-    (function () {
-      const summary = {{ summary|tojson }};
-      const labels = Object.keys(summary);
-      const credits = labels.map((m) => summary[m].credit);
-      const payments = labels.map((m) => summary[m].payment);
-      const canvas = document.getElementById("monthly");
-      if (!canvas || typeof Chart === "undefined") return;
+  {% if summary %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+      (function () {
+        const summary = {{ summary|tojson }};
+        const labels = Object.keys(summary);
+        const credits = labels.map((m) => summary[m].credit);
+        const payments = labels.map((m) => summary[m].payment);
+        const canvas = document.getElementById("monthly");
+        if (!canvas || typeof Chart === "undefined") return;
 
-      new Chart(canvas, {
-        type: "bar",
-        data: {
-          labels: labels,
-          datasets: [
-            {
-              label: "Credit Given",
-              data: credits,
-              backgroundColor: "rgba(255, 193, 7, 0.75)",
-            },
-            {
-              label: "Recovered",
-              data: payments,
-              backgroundColor: "rgba(25, 135, 84, 0.75)",
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          scales: {
-            y: { beginAtZero: true },
+        new Chart(canvas, {
+          type: "bar",
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: "Credit Given",
+                data: credits,
+                backgroundColor: "rgba(255, 193, 7, 0.75)",
+              },
+              {
+                label: "Recovered",
+                data: payments,
+                backgroundColor: "rgba(25, 135, 84, 0.75)",
+              },
+            ],
           },
-        },
-      });
-    })();
-  </script>
+          options: {
+            responsive: true,
+            scales: {
+              y: { beginAtZero: true },
+            },
+          },
+        });
+      })();
+    </script>
+  {% endif %}
 {% endblock %}

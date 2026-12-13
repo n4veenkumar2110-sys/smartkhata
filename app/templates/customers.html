@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
-{% block title %}Customers - SmartKhata{% endblock %}
+{% block title %}{{ t('customers') }} - SmartKhata{% endblock %}
 
 {% block content %}
   <div class="row g-4">
     <div class="col-lg-4">
       <div class="card shadow-sm">
         <div class="card-body">
-          <h1 class="h5 mb-3">Add Customer</h1>
+          <h1 class="h5 mb-3">{{ t('add_customer') }}</h1>
           <form method="post" action="{{ url_for('main.customers') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="mb-3">
@@ -42,7 +42,7 @@
                 Customer consented to payment reminders
               </label>
             </div>
-            <button type="submit" class="btn btn-primary w-100">Save Customer</button>
+            <button type="submit" class="btn btn-primary w-100">{{ t('save_customer') }}</button>
           </form>
         </div>
       </div>
@@ -52,7 +52,7 @@
       <div class="card shadow-sm">
         <div class="card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <h2 class="h5 mb-0">Customers</h2>
+            <h2 class="h5 mb-0">{{ t('customers') }}</h2>
             <form method="get" action="{{ url_for('main.customers') }}" class="d-flex gap-2">
               <input
                 type="search"
@@ -61,7 +61,9 @@
                 value="{{ q }}"
                 placeholder="Search by name"
               >
-              <button type="submit" class="btn btn-outline-secondary btn-sm">Search</button>
+              <button type="submit" class="btn btn-outline-secondary btn-sm">
+                {{ t('search') }}
+              </button>
             </form>
           </div>
 
@@ -97,7 +99,13 @@
               </table>
             </div>
           {% else %}
-            <p class="text-muted mb-0">No matching customers found.</p>
+            <div class="alert alert-light border text-muted mb-0">
+              {% if q %}
+                {{ t('no_search_matches') }}
+              {% else %}
+                {{ t('no_customers_yet') }}
+              {% endif %}
+            </div>
           {% endif %}
         </div>
       </div>
