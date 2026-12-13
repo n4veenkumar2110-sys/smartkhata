@@ -6,7 +6,7 @@ from typing import Any
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response
+from flask import Flask, Response, render_template
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import LoginManager
@@ -77,6 +77,17 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
 
         db.create_all()
         click.echo("Initialized database tables.")
+
+    @app.errorhandler(404)
+    def not_found_error(_error: Exception) -> tuple[str, int]:
+        """Render a friendly 404 page without exposing internal details."""
+        return render_template("404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(_error: Exception) -> tuple[str, int]:
+        """Roll back any failed DB session and render a safe 500 error page."""
+        db.session.rollback()
+        return render_template("500.html"), 500
 
     @app.after_request
     def add_security_headers(response: Response) -> Response:

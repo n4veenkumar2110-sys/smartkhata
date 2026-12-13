@@ -1,17 +1,27 @@
-"""Core dashboard, customer management, ledger entries, and health routes for SmartKhata."""
+"""Core dashboard, customer, ledger, and reporting routes for SmartKhata."""
 
+import csv
+import io
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import case, func
 
-from app import db
-from app.models import Customer, Entry
+from app import db, limiter
+from app.models import Customer, Entry, Reminder, RiskScore
+from app.services import reminders
 from app.services.ledger import allocate_fifo, is_customer_overdue
+from app.services.risk import score_customer
 from app.utils import normalize_phone, parse_amount, parse_date, today_ist
 
 bp = Blueprint("main", __name__)
+
+SIGNED = case((Entry.entry_type == "credit", Entry.amount), else_=-Entry.amount)
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def own_customer_or_404(customer_id: int) -> Customer:
@@ -59,11 +69,187 @@ def _parse_customer_form() -> tuple[str, str | None, str | None, bool] | None:
     return name, phone, notes, consent
 
 
+def _safe_csv(value: str) -> str:
+    """Prefix spreadsheet formula triggers so exported CSV cells stay inert."""
+    if value[:1] in _FORMULA_PREFIXES:
+        return f"'{value}"
+    return value
+
+
+def balance_of(customer_id: int) -> Decimal:
+    """Return the net ledger balance for an owned customer."""
+    raw_total = db.session.execute(
+        db.select(func.coalesce(func.sum(SIGNED), 0)).where(
+            Entry.customer_id == customer_id,
+            Entry.shop_id == current_user.id,
+        )
+    ).scalar_one()
+    return Decimal(str(raw_total)).quantize(Decimal("0.01"))
+
+
+def _build_ledger_rows(
+    customer_id: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], Decimal, Decimal, Decimal]:
+    """Load chronological entries for current_user's customer and compute balances."""
+    entries = (
+        Entry.query.filter_by(shop_id=current_user.id, customer_id=customer_id)
+        .order_by(Entry.entry_date.asc(), Entry.id.asc())
+        .all()
+    )
+
+    running = Decimal("0.00")
+    total_credits = Decimal("0.00")
+    total_payments = Decimal("0.00")
+    rows: list[dict[str, Any]] = []
+    ledger_items: list[dict[str, Any]] = []
+
+    for entry in entries:
+        amount = Decimal(entry.amount).quantize(Decimal("0.01"))
+        if entry.entry_type == "credit":
+            running += amount
+            total_credits += amount
+        else:
+            running -= amount
+            total_payments += amount
+
+        rows.append({"entry": entry, "running_balance": running})
+        ledger_items.append(
+            {
+                "id": entry.id,
+                "type": entry.entry_type,
+                "amount": amount,
+                "date": entry.entry_date,
+            }
+        )
+
+    return rows, ledger_items, running, total_credits, total_payments
+
+
+def monthly_summary(shop_id: int, months: int = 6) -> dict[str, dict[str, float]]:
+    """Aggregate monthly credit and payment totals for a shop in chronological order."""
+    since = today_ist() - timedelta(days=31 * months)
+    entries = (
+        Entry.query.filter(Entry.shop_id == shop_id, Entry.entry_date >= since)
+        .order_by(Entry.entry_date.asc(), Entry.id.asc())
+        .all()
+    )
+
+    buckets: dict[str, dict[str, float]] = {}
+    for entry in entries:
+        month_key = entry.entry_date.strftime("%Y-%m")
+        if month_key not in buckets:
+            buckets[month_key] = {"credit": 0.0, "payment": 0.0}
+        buckets[month_key][entry.entry_type] = round(
+            buckets[month_key][entry.entry_type] + float(entry.amount),
+            2,
+        )
+
+    return dict(sorted(buckets.items()))
+
+
 @bp.route("/")
 @login_required
 def dashboard() -> str:
-    """Render the authenticated shop dashboard placeholder."""
-    return render_template("dashboard.html")
+    """Render the shop dashboard with KPI totals, top debtors, and monthly chart data."""
+    raw_total = db.session.execute(
+        db.select(func.coalesce(func.sum(SIGNED), 0)).where(Entry.shop_id == current_user.id)
+    ).scalar_one()
+    total = Decimal(str(raw_total)).quantize(Decimal("0.01"))
+
+    active_customers = Customer.query.filter_by(
+        shop_id=current_user.id,
+        is_active=True,
+    ).all()
+
+    # Load all active customers' entries in one shop-scoped query to avoid N+1 queries.
+    shop_entries = (
+        Entry.query.join(Customer, Entry.customer_id == Customer.id)
+        .filter(
+            Entry.shop_id == current_user.id,
+            Customer.shop_id == current_user.id,
+            Customer.is_active.is_(True),
+        )
+        .order_by(Entry.entry_date.asc(), Entry.id.asc())
+        .all()
+    )
+
+    entries_by_customer: dict[int, list[Entry]] = defaultdict(list)
+    for entry in shop_entries:
+        entries_by_customer[entry.customer_id].append(entry)
+
+    today = today_ist()
+    customers_with_dues = 0
+    overdue_count = 0
+    debtors: list[dict[str, Any]] = []
+
+    for customer in active_customers:
+        cust_balance = Decimal("0.00")
+        ledger_items: list[dict[str, Any]] = []
+        for entry in entries_by_customer.get(customer.id, []):
+            amount = Decimal(entry.amount).quantize(Decimal("0.01"))
+            cust_balance += amount if entry.entry_type == "credit" else -amount
+            ledger_items.append(
+                {
+                    "id": entry.id,
+                    "type": entry.entry_type,
+                    "amount": amount,
+                    "date": entry.entry_date,
+                }
+            )
+
+        if cust_balance > Decimal("0.00"):
+            customers_with_dues += 1
+            debtors.append({"customer": customer, "balance": cust_balance})
+
+        results, _ = allocate_fifo(ledger_items)
+        if is_customer_overdue(results, today, current_user.late_days):
+            overdue_count += 1
+
+    debtors.sort(key=lambda item: (-item["balance"], item["customer"].name.lower()))
+    top = debtors[:5]
+
+    return render_template(
+        "dashboard.html",
+        total=total,
+        customers_with_dues=customers_with_dues,
+        overdue_count=overdue_count,
+        top=top,
+        summary=monthly_summary(current_user.id),
+    )
+
+
+@bp.get("/export/entries.csv")
+@login_required
+def export_entries() -> Response:
+    """Export all ledger entries for the current shop as a formula-safe CSV download."""
+    rows = (
+        db.session.query(Entry, Customer.name)
+        .join(Customer, Entry.customer_id == Customer.id)
+        .filter(Entry.shop_id == current_user.id)
+        .order_by(Entry.entry_date.asc(), Entry.id.asc())
+        .all()
+    )
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["date", "customer", "type", "amount", "mode", "note"])
+    for entry, customer_name in rows:
+        writer.writerow(
+            [
+                _safe_csv(entry.entry_date.isoformat()),
+                _safe_csv(customer_name),
+                _safe_csv(entry.entry_type),
+                _safe_csv(f"{Decimal(entry.amount):.2f}"),
+                _safe_csv(entry.mode or ""),
+                _safe_csv(entry.note or ""),
+            ]
+        )
+
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=smartkhata_entries.csv"},
+    )
 
 
 @bp.route("/customers", methods=["GET", "POST"])
@@ -99,43 +285,60 @@ def customers() -> str | Response:
 @bp.get("/customers/<int:customer_id>")
 @login_required
 def customer_detail(customer_id: int) -> str:
-    """Render customer details, FIFO overdue status, and newest-first ledger entries."""
+    """Render paginated customer ledger details, FIFO overdue status, and net balance."""
     customer = own_customer_or_404(customer_id)
-    entries = (
-        Entry.query.filter_by(shop_id=current_user.id, customer_id=customer.id)
-        .order_by(Entry.entry_date.asc(), Entry.id.asc())
-        .all()
-    )
-
-    running = Decimal("0.00")
-    rows: list[dict[str, Any]] = []
-    ledger_items: list[dict[str, Any]] = []
-    for entry in entries:
-        amount = Decimal(entry.amount).quantize(Decimal("0.01"))
-        running += amount if entry.entry_type == "credit" else -amount
-        rows.append({"entry": entry, "running_balance": running})
-        ledger_items.append(
-            {
-                "id": entry.id,
-                "type": entry.entry_type,
-                "amount": amount,
-                "date": entry.entry_date,
-            }
-        )
+    rows, ledger_items, balance, _, _ = _build_ledger_rows(customer.id)
 
     rows.reverse()
-    balance = running
+    per_page = 50
+    total_pages = max(1, (len(rows) + per_page - 1) // per_page)
+    try:
+        page = int(request.args.get("page", 1))
+    except ValueError:
+        page = 1
+    page = max(1, min(page, total_pages))
+    start = (page - 1) * per_page
+    paged_rows = rows[start : start + per_page]
+
     results, advance = allocate_fifo(ledger_items)
     overdue = is_customer_overdue(results, today_ist(), current_user.late_days)
+    risk = score_customer(ledger_items, today_ist(), current_user.late_days)
+    last_reminder = (
+        Reminder.query.filter_by(customer_id=customer.id, shop_id=current_user.id)
+        .order_by(Reminder.sent_at.desc(), Reminder.id.desc())
+        .first()
+    )
 
     return render_template(
         "customer_detail.html",
         customer=customer,
-        rows=rows,
+        rows=paged_rows,
         balance=balance,
         advance=advance,
         overdue=overdue,
+        risk=risk,
+        last_reminder=last_reminder,
         today=today_ist().isoformat(),
+        page=page,
+        total_pages=total_pages,
+    )
+
+
+@bp.get("/customers/<int:customer_id>/statement")
+@login_required
+def customer_statement(customer_id: int) -> str:
+    """Render a printable ledger statement for an owned active customer."""
+    customer = own_customer_or_404(customer_id)
+    rows, _, balance, total_credits, total_payments = _build_ledger_rows(customer.id)
+
+    return render_template(
+        "statement.html",
+        customer=customer,
+        rows=rows,
+        balance=balance,
+        total_credits=total_credits,
+        total_payments=total_payments,
+        generated_on=today_ist().isoformat(),
     )
 
 
@@ -173,8 +376,75 @@ def add_entry(customer_id: int) -> Response:
     )
     db.session.add(entry)
     db.session.commit()
+
+    _, ledger_items, _, _, _ = _build_ledger_rows(customer.id)
+    risk = score_customer(ledger_items, today_ist(), current_user.late_days)
+    if risk["probability"] is not None:
+        db.session.add(
+            RiskScore(
+                customer_id=customer.id,
+                probability_late=risk["probability"],
+                level=risk["level"],
+                reasons="; ".join(risk["reasons"]),
+                model_name=risk["model"],
+            )
+        )
+        db.session.commit()
+
     flash("Entry saved.")
     return redirect(detail_url)
+
+
+@bp.post("/customers/<int:customer_id>/remind")
+@login_required
+@limiter.limit("30 per hour", methods=["POST"])
+def remind(customer_id: int) -> Response:
+    """Validate reminder eligibility, log the reminder metadata, and redirect to WhatsApp."""
+    customer = own_customer_or_404(customer_id)
+    detail_url = url_for("main.customer_detail", customer_id=customer.id)
+
+    if not (customer.consent_messaging and customer.phone):
+        flash("Customer needs both messaging consent and a valid phone number.")
+        return redirect(detail_url)
+
+    balance = balance_of(customer.id)
+    if balance <= Decimal("0.00"):
+        flash("Customer has no pending balance to remind.")
+        return redirect(detail_url)
+
+    last_reminder = (
+        Reminder.query.filter_by(customer_id=customer.id, shop_id=current_user.id)
+        .order_by(Reminder.sent_at.desc(), Reminder.id.desc())
+        .first()
+    )
+    if last_reminder is not None:
+        sent_at = last_reminder.sent_at
+        if sent_at.tzinfo is None:
+            sent_at = sent_at.replace(tzinfo=UTC)
+        if datetime.now(UTC) - sent_at < timedelta(days=3):
+            flash("A reminder was already sent in the last 3 days. Please wait.")
+            return redirect(detail_url)
+
+    raw_lang = (request.form.get("language") or "").strip().lower()
+    language = raw_lang if raw_lang in ("en", "ta") else current_user.language
+    raw_tone = (request.form.get("tone") or "").strip().lower()
+    tone = raw_tone if raw_tone in ("polite", "firm") else current_user.tone
+
+    template, used_ai = reminders.get_template(language, tone)
+    first_name = customer.name.split()[0]
+    message = reminders.fill_template(template, first_name, balance, current_user.name)
+
+    reminder = Reminder(
+        shop_id=current_user.id,
+        customer_id=customer.id,
+        language=language,
+        tone=tone,
+        amount_at_send=balance,
+        used_ai=used_ai,
+    )
+    db.session.add(reminder)
+    db.session.commit()
+    return redirect(reminders.build_wa_link(customer.phone, message))
 
 
 @bp.route("/customers/<int:customer_id>/edit", methods=["GET", "POST"])

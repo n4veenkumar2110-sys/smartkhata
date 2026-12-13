@@ -9,11 +9,16 @@ from werkzeug.security import generate_password_hash
 
 from app import create_app, db
 from app.models import Shop
+from app.services import reminders
 
 
 @pytest.fixture
-def app() -> Iterator[Flask]:
+def app(monkeypatch: pytest.MonkeyPatch) -> Iterator[Flask]:
     """Provide an isolated Flask app backed by an in-memory SQLite database."""
+    # Keep GEMINI_API_KEY blank during tests so load_dotenv() never enables live API calls.
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    reminders._cache.clear()
+
     flask_app = create_app(
         {
             "TESTING": True,
