@@ -1,97 +1,181 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ ui_lang }}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Statement - {{ customer.name }} - SmartKhata</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-      rel="stylesheet"
-    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
     <style>
+      body {
+        margin: 0;
+        background: #ffffff;
+        color: #0f1121;
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .stmt-wrap {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 28px 20px;
+      }
+      .stmt-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+      }
+      .stmt-btn {
+        display: inline-block;
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f1121;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .stmt-btn-primary {
+        background: #0f1121;
+        color: #ffffff;
+        border-color: #0f1121;
+      }
+      .stmt-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 16px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid #cbd5e1;
+      }
+      .stmt-summary {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .stmt-box {
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th, td {
+        border: 1px solid #cbd5e1;
+        padding: 8px 10px;
+        text-align: left;
+      }
+      th {
+        background: #f8fafc;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        text-transform: uppercase;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .stmt-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+      }
+      @media (max-width: 600px) {
+        .stmt-summary {
+          grid-template-columns: 1fr;
+        }
+      }
       @media print {
         .no-print {
           display: none !important;
         }
+        .stmt-wrap {
+          padding: 0;
+        }
+        .stmt-table-wrap {
+          overflow-x: visible;
+        }
       }
     </style>
   </head>
-  <body class="bg-white">
-    <div class="container py-4">
-      <div class="d-flex justify-content-between align-items-center mb-4 no-print">
+  <body>
+    <div class="stmt-wrap">
+      <div class="stmt-bar no-print">
         <a
           href="{{ url_for('main.customer_detail', customer_id=customer.id) }}"
-          class="btn btn-outline-secondary btn-sm"
+          class="stmt-btn"
         >
-          &larr; Back to Customer
+          ← Back to Customer
         </a>
-        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
+        <button type="button" class="stmt-btn stmt-btn-primary" onclick="window.print()">
           Print / Save as PDF
         </button>
       </div>
 
-      <div class="border-bottom pb-3 mb-4 d-flex flex-wrap justify-content-between gap-3">
+      <div class="stmt-head">
         <div>
-          <h1 class="h4 mb-1">{{ current_user.name }}</h1>
-          <div class="text-muted small">Account Statement</div>
+          <h1 style="margin:0 0 4px;font-size:22px;font-family:var(--font-display);">
+            {{ current_user.name }}
+          </h1>
+          <div style="color:#475569;font-size:13px;">Account Statement</div>
         </div>
-        <div class="text-md-end">
+        <div style="text-align:right;font-size:13px;">
           <div><strong>Customer:</strong> {{ customer.name }}</div>
           <div><strong>Phone:</strong> {{ customer.phone or "-" }}</div>
-          <div class="text-muted small">Generated: {{ generated_on }}</div>
+          <div style="color:#475569;">Generated: {{ generated_on }}</div>
         </div>
       </div>
 
-      <div class="row g-3 mb-4">
-        <div class="col-4">
-          <div class="border rounded p-3">
-            <div class="text-muted small">Total Credits</div>
-            <div class="fw-bold">Rs. {{ total_credits }}</div>
-          </div>
+      <div class="stmt-summary">
+        <div class="stmt-box">
+          <div style="font-size:12px;color:#475569;">Total Credits</div>
+          <div style="font-size:16px;font-weight:700;">Rs. {{ total_credits }}</div>
         </div>
-        <div class="col-4">
-          <div class="border rounded p-3">
-            <div class="text-muted small">Total Payments</div>
-            <div class="fw-bold">Rs. {{ total_payments }}</div>
-          </div>
+        <div class="stmt-box">
+          <div style="font-size:12px;color:#475569;">Total Payments</div>
+          <div style="font-size:16px;font-weight:700;">Rs. {{ total_payments }}</div>
         </div>
-        <div class="col-4">
-          <div class="border rounded p-3">
-            <div class="text-muted small">Net Balance</div>
-            <div class="fw-bold">Rs. {{ balance }}</div>
-          </div>
+        <div class="stmt-box">
+          <div style="font-size:12px;color:#475569;">Net Balance</div>
+          <div style="font-size:16px;font-weight:700;">Rs. {{ balance }}</div>
         </div>
       </div>
 
       {% if rows %}
-        <div class="table-responsive">
-          <table class="table table-bordered table-sm align-middle">
-            <thead>
+        <div class="stmt-table-wrap">
+          <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Mode</th>
+              <th>Note</th>
+              <th class="num">Running Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
               <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Mode</th>
-                <th>Note</th>
-                <th class="text-end">Running Balance</th>
+                <td>{{ row.entry.entry_date }}</td>
+                <td>{{ row.entry.entry_type }}</td>
+                <td>Rs. {{ row.entry.amount }}</td>
+                <td>{{ row.entry.mode or "-" }}</td>
+                <td>{{ row.entry.note or "-" }}</td>
+                <td class="num">Rs. {{ row.running_balance }}</td>
               </tr>
-            </thead>
-            <tbody>
-              {% for row in rows %}
-                <tr>
-                  <td>{{ row.entry.entry_date }}</td>
-                  <td>{{ row.entry.entry_type }}</td>
-                  <td>Rs. {{ row.entry.amount }}</td>
-                  <td>{{ row.entry.mode or "-" }}</td>
-                  <td>{{ row.entry.note or "-" }}</td>
-                  <td class="text-end">Rs. {{ row.running_balance }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
+            {% endfor %}
+          </tbody>
           </table>
         </div>
       {% else %}
-        <p class="text-muted">No ledger entries recorded.</p>
+        <p style="color:#475569;">No ledger entries recorded.</p>
       {% endif %}
     </div>
   </body>

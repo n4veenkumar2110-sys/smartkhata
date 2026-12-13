@@ -3,112 +3,113 @@
 {% block title %}{{ t('customers') }} - SmartKhata{% endblock %}
 
 {% block content %}
-  <div class="row g-4">
-    <div class="col-lg-4">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h1 class="h5 mb-3">{{ t('add_customer') }}</h1>
-          <form method="post" action="{{ url_for('main.customers') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="mb-3">
-              <label for="name" class="form-label">Customer Name</label>
-              <input
-                type="text"
-                class="form-control"
-                id="name"
-                name="name"
-                maxlength="120"
-                required
-              >
-            </div>
-            <div class="mb-3">
-              <label for="phone" class="form-label">Mobile Number (optional)</label>
-              <input
-                type="tel"
-                inputmode="numeric"
-                class="form-control"
-                id="phone"
-                name="phone"
-                placeholder="10-digit mobile number"
-              >
-            </div>
-            <div class="mb-3">
-              <label for="notes" class="form-label">Notes (optional)</label>
-              <textarea class="form-control" id="notes" name="notes" rows="2"></textarea>
-            </div>
-            <div class="form-check mb-3">
-              <input class="form-check-input" type="checkbox" id="consent" name="consent" value="1">
-              <label class="form-check-label" for="consent">
-                Customer consented to payment reminders
-              </label>
-            </div>
-            <button type="submit" class="btn btn-primary w-100">{{ t('save_customer') }}</button>
-          </form>
-        </div>
+  <div class="sk-grid sk-grid-split" data-reveal="section">
+    <div class="bento-card" style="padding:22px;">
+      <div class="font-mono-label" style="color:var(--accent-display);margin-bottom:4px;">
+        Directory Entry
       </div>
+      <h1 class="font-display" data-reveal="heading" style="font-size:var(--step-2);margin-bottom:16px;">
+        {{ t('add_customer') }}
+      </h1>
+      <form method="post" action="{{ url_for('main.customers') }}" style="display:flex;flex-direction:column;gap:14px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label for="name" class="sk-label">Customer Name</label>
+          <input
+            type="text"
+            class="sk-input"
+            id="name"
+            name="name"
+            maxlength="120"
+            required
+          >
+        </div>
+        <div>
+          <label for="phone" class="sk-label">Mobile Number (optional)</label>
+          <input
+            type="tel"
+            inputmode="numeric"
+            class="sk-input"
+            id="phone"
+            name="phone"
+            placeholder="10-digit mobile number"
+          >
+        </div>
+        <div>
+          <label for="notes" class="sk-label">Notes (optional)</label>
+          <textarea class="sk-textarea" id="notes" name="notes" rows="2"></textarea>
+        </div>
+        <label class="sk-check" for="consent">
+          <input type="checkbox" id="consent" name="consent" value="1">
+          <span>Customer consented to payment reminders</span>
+        </label>
+        <button type="submit" class="sk-btn sk-btn-primary" style="width:100%;" data-magnetic>
+          <span>{{ t('save_customer') }}</span>
+          <span class="sk-arrow-nudge" aria-hidden="true">→</span>
+        </button>
+      </form>
     </div>
 
-    <div class="col-lg-8">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <h2 class="h5 mb-0">{{ t('customers') }}</h2>
-            <form method="get" action="{{ url_for('main.customers') }}" class="d-flex gap-2">
-              <input
-                type="search"
-                class="form-control form-control-sm"
-                name="q"
-                value="{{ q }}"
-                placeholder="Search by name"
-              >
-              <button type="submit" class="btn btn-outline-secondary btn-sm">
-                {{ t('search') }}
-              </button>
-            </form>
-          </div>
+    <div class="bento-card" style="padding:22px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
+        <h2 class="font-display" style="font-size:var(--step-2);">{{ t('customers') }}</h2>
+        <form method="get" action="{{ url_for('main.customers') }}" style="display:flex;gap:8px;align-items:center;">
+          <input
+            type="search"
+            class="sk-input"
+            style="padding:7px 12px;font-size:13px;width:190px;"
+            name="q"
+            value="{{ q }}"
+            placeholder="Search by name"
+          >
+          <button type="submit" class="sk-btn sk-btn-outline sk-btn-sm">{{ t('search') }}</button>
+        </form>
+      </div>
 
-          {% if customers %}
-            <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Reminders</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for customer in customers %}
-                    <tr>
-                      <td>
-                        <a href="{{ url_for('main.customer_detail', customer_id=customer.id) }}">
-                          {{ customer.name }}
-                        </a>
-                      </td>
-                      <td>{{ customer.phone or "-" }}</td>
-                      <td>
-                        {% if customer.consent_messaging %}
-                          <span class="badge text-bg-success">Consent Given</span>
-                        {% else %}
-                          <span class="badge text-bg-secondary">No Consent</span>
-                        {% endif %}
-                      </td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
+      {% if customers %}
+        <div class="sk-table-wrap">
+          <table class="sk-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Reminders</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for customer in customers %}
+                <tr>
+                  <td>
+                    <a
+                      href="{{ url_for('main.customer_detail', customer_id=customer.id) }}"
+                      style="font-weight:700;display:inline-flex;align-items:center;gap:6px;"
+                    >
+                      <span>{{ customer.name }}</span>
+                      <span class="sk-arrow-nudge" aria-hidden="true">→</span>
+                    </a>
+                  </td>
+                  <td class="tabular-nums">{{ customer.phone or "-" }}</td>
+                  <td>
+                    {% if customer.consent_messaging %}
+                      <span class="badge text-bg-success">Consent Given</span>
+                    {% else %}
+                      <span class="badge text-bg-secondary">No Consent</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="sk-empty">
+          {% if q %}
+            {{ t('no_search_matches') }}
           {% else %}
-            <div class="alert alert-light border text-muted mb-0">
-              {% if q %}
-                {{ t('no_search_matches') }}
-              {% else %}
-                {{ t('no_customers_yet') }}
-              {% endif %}
-            </div>
+            {{ t('no_customers_yet') }}
           {% endif %}
         </div>
-      </div>
+      {% endif %}
     </div>
   </div>
 {% endblock %}

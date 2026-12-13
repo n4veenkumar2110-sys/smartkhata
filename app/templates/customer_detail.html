@@ -3,38 +3,42 @@
 {% block title %}{{ customer.name }} - SmartKhata{% endblock %}
 
 {% block content %}
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <a href="{{ url_for('main.customers') }}" class="btn btn-outline-secondary btn-sm">
-      &larr; All Customers
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+    <a href="{{ url_for('main.customers') }}" class="sk-btn sk-btn-outline sk-btn-sm">
+      ← {{ t('all_customers') }}
     </a>
-    <div class="d-flex gap-2">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <a
         href="{{ url_for('main.customer_statement', customer_id=customer.id) }}"
-        class="btn btn-outline-secondary btn-sm"
+        class="sk-btn sk-btn-outline sk-btn-sm"
       >
         {{ t('printable_statement') }}
       </a>
       <a
         href="{{ url_for('main.edit_customer', customer_id=customer.id) }}"
-        class="btn btn-outline-primary btn-sm"
+        class="sk-btn sk-btn-outline sk-btn-sm"
       >
-        Edit
+        {{ t('edit') }}
       </a>
       <form
         method="post"
         action="{{ url_for('main.delete_customer', customer_id=customer.id) }}"
+        data-confirm-form
+        data-confirm-text="{{ t('confirm_delete_body') }}"
       >
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+        <button type="submit" class="sk-btn sk-btn-danger sk-btn-sm">{{ t('delete') }}</button>
       </form>
     </div>
   </div>
 
-  <div class="card shadow-sm mb-4">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-start gap-3">
+  <section class="bento-card" style="padding:24px;" data-reveal="section">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px;">
       <div>
-        <div class="d-flex align-items-center gap-2 mb-2">
-          <h1 class="h4 mb-0">{{ customer.name }}</h1>
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <h1 class="font-display" data-reveal="heading" style="font-size:var(--step-3);">
+            {{ customer.name }}
+          </h1>
           {% if customer.consent_messaging %}
             <span class="badge text-bg-success">Consent Given</span>
           {% else %}
@@ -44,244 +48,261 @@
             <span class="badge text-bg-danger">Overdue</span>
           {% endif %}
         </div>
-        <p class="mb-1"><strong>Phone:</strong> {{ customer.phone or "-" }}</p>
-        <p class="mb-0"><strong>Notes:</strong> {{ customer.notes or "-" }}</p>
+        <p style="margin:0 0 4px;font-size:14px;">
+          <strong>Phone:</strong> <span class="tabular-nums">{{ customer.phone or "-" }}</span>
+        </p>
+        <p style="margin:0;font-size:14px;color:var(--ink-soft);">
+          <strong>Notes:</strong> {{ customer.notes or "-" }}
+        </p>
       </div>
 
-      <div class="text-md-end">
-        <div class="text-muted small">Net Balance</div>
-        <div id="balance" class="fs-4 fw-bold">Rs. {{ balance }}</div>
+      <div style="text-align:right;">
+        <div class="font-mono-label" style="color:var(--mute);">{{ t('net_balance') }}</div>
+        <div id="balance" class="fs-4 fw-bold font-display tabular-nums" data-countup>
+          Rs. {{ balance }}
+        </div>
         {% if advance > 0 %}
-          <div class="text-success small fw-semibold">Advance: Rs. {{ advance }}</div>
+          <div style="color:var(--ok);font-size:13px;font-weight:700;">
+            Advance: Rs. {{ advance }}
+          </div>
         {% endif %}
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="row g-4">
-    <div class="col-lg-4">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h2 class="h5 mb-3">{{ t('add_entry') }}</h2>
-          <form
-            method="post"
-            action="{{ url_for('main.add_entry', customer_id=customer.id) }}"
-          >
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="mb-3">
-              <label for="entry_type" class="form-label">Type</label>
-              <select class="form-select" id="entry_type" name="entry_type">
-                <option value="credit">credit</option>
-                <option value="payment">payment</option>
-              </select>
-            </div>
-            <div class="mb-3">
-              <label for="amount" class="form-label">Amount (Rs.)</label>
-              <input
-                type="text"
-                inputmode="decimal"
-                class="form-control"
-                id="amount"
-                name="amount"
-                placeholder="0.00"
-                required
-              >
-            </div>
-            <div class="mb-3">
-              <label for="entry_date" class="form-label">Date</label>
-              <input
-                type="date"
-                class="form-control"
-                id="entry_date"
-                name="entry_date"
-                value="{{ today }}"
-              >
-            </div>
-            <div class="mb-3">
-              <label for="mode" class="form-label">Mode (optional)</label>
-              <select class="form-select" id="mode" name="mode">
-                <option value="">--</option>
-                <option value="cash">cash</option>
-                <option value="upi">upi</option>
-                <option value="other">other</option>
-              </select>
-            </div>
-            <div class="mb-3">
-              <label for="note" class="form-label">Note (optional)</label>
-              <input
-                type="text"
-                class="form-control"
-                id="note"
-                name="note"
-                maxlength="200"
-              >
-            </div>
-            <button type="submit" class="btn btn-primary w-100">{{ t('save_entry') }}</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card shadow-sm mt-4">
-        <div class="card-body">
-          <h2 class="h5 mb-3">{{ t('whatsapp_reminder') }}</h2>
-          {% set can_remind = customer.consent_messaging and customer.phone and balance > 0 %}
-          <form
-            method="post"
-            action="{{ url_for('main.remind', customer_id=customer.id) }}"
-          >
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="row g-2 mb-3">
-              <div class="col-6">
-                <label for="remind_language" class="form-label small">Language</label>
-                <select class="form-select form-select-sm" id="remind_language" name="language">
-                  <option value="en" {% if current_user.language == "en" %}selected{% endif %}>
-                    English
-                  </option>
-                  <option value="ta" {% if current_user.language == "ta" %}selected{% endif %}>
-                    Tamil
-                  </option>
-                </select>
-              </div>
-              <div class="col-6">
-                <label for="remind_tone" class="form-label small">Tone</label>
-                <select class="form-select form-select-sm" id="remind_tone" name="tone">
-                  <option value="polite" {% if current_user.tone == "polite" %}selected{% endif %}>
-                    Polite
-                  </option>
-                  <option value="firm" {% if current_user.tone == "firm" %}selected{% endif %}>
-                    Firm
-                  </option>
-                </select>
-              </div>
-            </div>
-            <button
-              type="submit"
-              class="btn btn-success w-100"
-              {% if not can_remind %}disabled{% endif %}
-            >
-              {{ t('send_reminder') }}
-            </button>
-          </form>
-          {% if not can_remind %}
-            <p class="text-muted small mt-2 mb-0">
-              {% if not customer.consent_messaging %}
-                Requires customer messaging consent.
-              {% elif not customer.phone %}
-                Requires a customer mobile number.
-              {% else %}
-                Available only when net balance is greater than zero.
-              {% endif %}
-            </p>
-          {% endif %}
-          {% if last_reminder %}
-            <p class="text-muted small mt-2 mb-0">
-              Last sent: {{ last_reminder.sent_at.strftime('%Y-%m-%d') }}
-              ({{ last_reminder.language }} / {{ last_reminder.tone }})
-            </p>
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="card shadow-sm mt-4">
-        <div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="h5 mb-0">{{ t('late_payment_risk') }}</h2>
-            {% if risk.level == "low" %}
-              <span class="badge text-bg-success">low</span>
-            {% elif risk.level == "medium" %}
-              <span class="badge text-bg-warning">medium</span>
-            {% elif risk.level == "high" %}
-              <span class="badge text-bg-danger">high</span>
-            {% else %}
-              <span class="badge text-bg-secondary">unknown</span>
-            {% endif %}
+  <div class="sk-grid sk-grid-split" data-reveal="section">
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="bento-card" style="padding:22px;">
+        <h2 class="font-display" style="font-size:var(--step-2);margin-bottom:14px;">
+          {{ t('add_entry') }}
+        </h2>
+        <form
+          method="post"
+          action="{{ url_for('main.add_entry', customer_id=customer.id) }}"
+          style="display:flex;flex-direction:column;gap:12px;"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div>
+            <label for="entry_type" class="sk-label">Type</label>
+            <select class="sk-select" id="entry_type" name="entry_type">
+              <option value="credit">credit</option>
+              <option value="payment">payment</option>
+            </select>
           </div>
-          {% if risk.probability is not none %}
-            <p class="small text-muted mb-2">
-              Estimated late probability: {{ (risk.probability * 100)|round|int }}%
-            </p>
-          {% endif %}
-          <ul class="small mb-2 ps-3">
-            {% for reason in risk.reasons %}
-              <li>{{ reason }}</li>
-            {% endfor %}
-          </ul>
-          <p class="text-muted small mb-0">
-            Advisory score from a statistical model. Use your own judgement.
+          <div>
+            <label for="amount" class="sk-label">Amount (Rs.)</label>
+            <input
+              type="text"
+              inputmode="decimal"
+              class="sk-input"
+              id="amount"
+              name="amount"
+              placeholder="0.00"
+              required
+            >
+          </div>
+          <div>
+            <label for="entry_date" class="sk-label">Date</label>
+            <input
+              type="date"
+              class="sk-input"
+              id="entry_date"
+              name="entry_date"
+              value="{{ today }}"
+            >
+          </div>
+          <div>
+            <label for="mode" class="sk-label">Mode (optional)</label>
+            <select class="sk-select" id="mode" name="mode">
+              <option value="">--</option>
+              <option value="cash">cash</option>
+              <option value="upi">upi</option>
+              <option value="other">other</option>
+            </select>
+          </div>
+          <div>
+            <label for="note" class="sk-label">Note (optional)</label>
+            <input type="text" class="sk-input" id="note" name="note" maxlength="200">
+          </div>
+          <button type="submit" class="sk-btn sk-btn-primary" style="width:100%;" data-magnetic>
+            {{ t('save_entry') }}
+          </button>
+        </form>
+      </div>
+
+      <div class="bento-card" style="padding:22px;">
+        <h2 class="font-display" style="font-size:var(--step-2);margin-bottom:14px;">
+          {{ t('whatsapp_reminder') }}
+        </h2>
+        {% set can_remind = customer.consent_messaging and customer.phone and balance > 0 %}
+        <form
+          method="post"
+          action="{{ url_for('main.remind', customer_id=customer.id) }}"
+          style="display:flex;flex-direction:column;gap:12px;"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label for="remind_language" class="sk-label">Language</label>
+              <select class="sk-select" id="remind_language" name="language">
+                <option value="en" {% if current_user.language == "en" %}selected{% endif %}>
+                  English
+                </option>
+                <option value="ta" {% if current_user.language == "ta" %}selected{% endif %}>
+                  Tamil
+                </option>
+              </select>
+            </div>
+            <div>
+              <label for="remind_tone" class="sk-label">Tone</label>
+              <select class="sk-select" id="remind_tone" name="tone">
+                <option value="polite" {% if current_user.tone == "polite" %}selected{% endif %}>
+                  Polite
+                </option>
+                <option value="firm" {% if current_user.tone == "firm" %}selected{% endif %}>
+                  Firm
+                </option>
+              </select>
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="sk-btn sk-btn-success"
+            style="width:100%;"
+            {% if not can_remind %}disabled{% endif %}
+          >
+            {{ t('send_reminder') }}
+          </button>
+        </form>
+        {% if not can_remind %}
+          <p style="margin:10px 0 0;font-size:12px;color:var(--mute);">
+            {% if not customer.consent_messaging %}
+              Requires customer messaging consent.
+            {% elif not customer.phone %}
+              Requires a customer mobile number.
+            {% else %}
+              Available only when net balance is greater than zero.
+            {% endif %}
           </p>
+        {% endif %}
+        {% if last_reminder %}
+          <p style="margin:10px 0 0;font-size:12px;color:var(--mute);">
+            Last sent: {{ last_reminder.sent_at.strftime('%Y-%m-%d') }}
+            ({{ last_reminder.language }} / {{ last_reminder.tone }})
+          </p>
+        {% endif %}
+      </div>
+
+      <div class="bento-card" style="padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 class="font-display" style="font-size:var(--step-2);">{{ t('late_payment_risk') }}</h2>
+          {% if risk.level == "low" %}
+            <span class="badge text-bg-success">low</span>
+          {% elif risk.level == "medium" %}
+            <span class="badge text-bg-warning">medium</span>
+          {% elif risk.level == "high" %}
+            <span class="badge text-bg-danger">high</span>
+          {% else %}
+            <span class="badge text-bg-secondary">unknown</span>
+          {% endif %}
         </div>
+        {% if risk.probability is not none %}
+          {% set pct = (risk.probability * 100)|round|int %}
+          <p style="margin:0 0 8px;font-size:13px;color:var(--ink-soft);">
+            Estimated late probability: <strong class="tabular-nums">{{ pct }}%</strong>
+          </p>
+          <div class="hatched-track" style="margin-bottom:12px;">
+            <div class="hatched-fill" style="width:{{ pct }}%;"></div>
+          </div>
+        {% endif %}
+        <ul style="margin:0 0 10px;padding-left:18px;font-size:13px;color:var(--ink-soft);">
+          {% for reason in risk.reasons %}
+            <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
+        <p style="margin:0;font-size:12px;color:var(--mute);">
+          Advisory score from a statistical model. Use your own judgement.
+        </p>
       </div>
     </div>
 
-    <div class="col-lg-8">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h2 class="h5 mb-3">{{ t('ledger_entries') }}</h2>
-          {% if rows %}
-            <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Mode</th>
-                    <th>Note</th>
-                    <th class="text-end">Running Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for row in rows %}
-                    <tr>
-                      <td>{{ row.entry.entry_date }}</td>
-                      <td>
-                        {% if row.entry.entry_type == "credit" %}
-                          <span class="badge text-bg-warning">credit</span>
-                        {% else %}
-                          <span class="badge text-bg-success">payment</span>
-                        {% endif %}
-                      </td>
-                      <td>Rs. {{ row.entry.amount }}</td>
-                      <td>{{ row.entry.mode or "-" }}</td>
-                      <td>{{ row.entry.note or "-" }}</td>
-                      <td class="text-end fw-semibold">Rs. {{ row.running_balance }}</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-            {% if total_pages > 1 %}
-              <nav aria-label="Ledger pagination" class="mt-3">
-                <ul class="pagination pagination-sm justify-content-end mb-0">
-                  <li class="page-item {% if page <= 1 %}disabled{% endif %}">
-                    <a
-                      class="page-link"
-                      href="{{ url_for('main.customer_detail', customer_id=customer.id, page=page - 1) }}"
-                    >
-                      Previous
-                    </a>
-                  </li>
-                  <li class="page-item disabled">
-                    <span class="page-link">Page {{ page }} of {{ total_pages }}</span>
-                  </li>
-                  <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
-                    <a
-                      class="page-link"
-                      href="{{ url_for('main.customer_detail', customer_id=customer.id, page=page + 1) }}"
-                    >
-                      Next
-                    </a>
-                  </li>
-                </ul>
-              </nav>
-            {% endif %}
-          {% else %}
-            <div class="alert alert-light border text-muted mb-0">
-              {{ t('no_entries_yet') }}
-            </div>
-          {% endif %}
+    <div class="bento-card" style="padding:22px;">
+      <h2 class="font-display" style="font-size:var(--step-2);margin-bottom:14px;">
+        {{ t('ledger_entries') }}
+      </h2>
+      {% if rows %}
+        <div class="sk-table-wrap">
+          <table class="sk-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Amount</th>
+                <th>Mode</th>
+                <th>Note</th>
+                <th style="text-align:right;">Running Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+                <tr>
+                  <td class="tabular-nums">{{ row.entry.entry_date }}</td>
+                  <td>
+                    {% if row.entry.entry_type == "credit" %}
+                      <span class="badge text-bg-warning">credit</span>
+                    {% else %}
+                      <span class="badge text-bg-success">payment</span>
+                    {% endif %}
+                  </td>
+                  <td class="tabular-nums">Rs. {{ row.entry.amount }}</td>
+                  <td>{{ row.entry.mode or "-" }}</td>
+                  <td>{{ row.entry.note or "-" }}</td>
+                  <td style="text-align:right;font-weight:700;" class="tabular-nums">
+                    Rs. {{ row.running_balance }}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
-      </div>
+        {% if total_pages > 1 %}
+          <nav aria-label="Ledger pagination">
+            <ul class="sk-pagination">
+              <li>
+                {% if page > 1 %}
+                  <a
+                    class="sk-btn sk-btn-outline sk-btn-sm"
+                    href="{{ url_for('main.customer_detail', customer_id=customer.id, page=page - 1) }}"
+                  >
+                    Previous
+                  </a>
+                {% else %}
+                  <span class="sk-btn sk-btn-outline sk-btn-sm" style="opacity:0.45;">Previous</span>
+                {% endif %}
+              </li>
+              <li>
+                <span class="sk-btn sk-btn-sm" style="color:var(--mute);">
+                  Page {{ page }} of {{ total_pages }}
+                </span>
+              </li>
+              <li>
+                {% if page < total_pages %}
+                  <a
+                    class="sk-btn sk-btn-outline sk-btn-sm"
+                    href="{{ url_for('main.customer_detail', customer_id=customer.id, page=page + 1) }}"
+                  >
+                    Next
+                  </a>
+                {% else %}
+                  <span class="sk-btn sk-btn-outline sk-btn-sm" style="opacity:0.45;">Next</span>
+                {% endif %}
+              </li>
+            </ul>
+          </nav>
+        {% endif %}
+      {% else %}
+        <div class="sk-empty">{{ t('no_entries_yet') }}</div>
+      {% endif %}
     </div>
   </div>
 {% endblock %}
